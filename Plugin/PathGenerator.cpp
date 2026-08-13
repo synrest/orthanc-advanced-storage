@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Orthanc - A Lightweight, RESTful DICOM Store
  * Copyright (C) 2024-2026 Orthanc Team SRL, Belgium
  * Copyright (C) 2021-2026 Sebastien Jodogne, ICTEAM UCLouvain, Belgium
@@ -90,6 +90,151 @@ namespace OrthancPlugins
 
 		return "";
 	}
+  std::string GetFormattedDateDicomTagForPath(const Json::Value& tags,
+                                               const char* tagName,
+                                               const char* defaultValue = NULL)
+  {
+    if (tags.isMember(tagName) &&
+        tags[tagName].asString().size() == 8)
+    {
+      const std::string date = tags[tagName].asString();
+
+      return date.substr(0, 4) + "-" +
+             date.substr(4, 2) + "-" +
+             date.substr(6, 2);
+    }
+    else if (defaultValue != NULL)
+    {
+      return defaultValue;
+    }
+
+    return "";
+  }
+  static void ReplaceUtf8(std::string& value,
+                          const char* from,
+                          const char* to)
+  {
+    boost::replace_all(value, from, to);
+  }
+
+
+  static std::string SlugifyForPath(const std::string& source)
+  {
+    std::string value = source;
+
+    ReplaceUtf8(value, "\xC3\x81", "A");
+    ReplaceUtf8(value, "\xC3\x80", "A");
+    ReplaceUtf8(value, "\xC3\x82", "A");
+    ReplaceUtf8(value, "\xC3\x84", "A");
+    ReplaceUtf8(value, "\xC3\x83", "A");
+
+    ReplaceUtf8(value, "\xC3\x89", "E");
+    ReplaceUtf8(value, "\xC3\x88", "E");
+    ReplaceUtf8(value, "\xC3\x8A", "E");
+    ReplaceUtf8(value, "\xC3\x8B", "E");
+
+    ReplaceUtf8(value, "\xC3\x8D", "I");
+    ReplaceUtf8(value, "\xC3\x8C", "I");
+    ReplaceUtf8(value, "\xC3\x8E", "I");
+    ReplaceUtf8(value, "\xC3\x8F", "I");
+
+    ReplaceUtf8(value, "\xC3\x93", "O");
+    ReplaceUtf8(value, "\xC3\x92", "O");
+    ReplaceUtf8(value, "\xC3\x94", "O");
+    ReplaceUtf8(value, "\xC3\x96", "O");
+    ReplaceUtf8(value, "\xC3\x95", "O");
+
+    ReplaceUtf8(value, "\xC3\x9A", "U");
+    ReplaceUtf8(value, "\xC3\x99", "U");
+    ReplaceUtf8(value, "\xC3\x9B", "U");
+    ReplaceUtf8(value, "\xC3\x9C", "U");
+
+    ReplaceUtf8(value, "\xC3\x91", "N");
+    ReplaceUtf8(value, "\xC3\x87", "C");
+
+    ReplaceUtf8(value, "\xC3\xA1", "a");
+    ReplaceUtf8(value, "\xC3\xA0", "a");
+    ReplaceUtf8(value, "\xC3\xA2", "a");
+    ReplaceUtf8(value, "\xC3\xA4", "a");
+    ReplaceUtf8(value, "\xC3\xA3", "a");
+
+    ReplaceUtf8(value, "\xC3\xA9", "e");
+    ReplaceUtf8(value, "\xC3\xA8", "e");
+    ReplaceUtf8(value, "\xC3\xAA", "e");
+    ReplaceUtf8(value, "\xC3\xAB", "e");
+
+    ReplaceUtf8(value, "\xC3\xAD", "i");
+    ReplaceUtf8(value, "\xC3\xAC", "i");
+    ReplaceUtf8(value, "\xC3\xAE", "i");
+    ReplaceUtf8(value, "\xC3\xAF", "i");
+
+    ReplaceUtf8(value, "\xC3\xB3", "o");
+    ReplaceUtf8(value, "\xC3\xB2", "o");
+    ReplaceUtf8(value, "\xC3\xB4", "o");
+    ReplaceUtf8(value, "\xC3\xB6", "o");
+    ReplaceUtf8(value, "\xC3\xB5", "o");
+
+    ReplaceUtf8(value, "\xC3\xBA", "u");
+    ReplaceUtf8(value, "\xC3\xB9", "u");
+    ReplaceUtf8(value, "\xC3\xBB", "u");
+    ReplaceUtf8(value, "\xC3\xBC", "u");
+
+    ReplaceUtf8(value, "\xC3\xB1", "n");
+    ReplaceUtf8(value, "\xC3\xA7", "c");
+
+    std::string result;
+    bool previousUnderscore = false;
+
+    for (size_t i = 0; i < value.size(); ++i)
+    {
+      const unsigned char c =
+        static_cast<unsigned char>(value[i]);
+
+      const bool alphaNumeric =
+        (c >= 'A' && c <= 'Z') ||
+        (c >= 'a' && c <= 'z') ||
+        (c >= '0' && c <= '9');
+
+      if (alphaNumeric || c == '-' || c == '.')
+      {
+        result.push_back(static_cast<char>(c));
+        previousUnderscore = false;
+      }
+      else
+      {
+        if (!previousUnderscore && !result.empty())
+        {
+          result.push_back('_');
+          previousUnderscore = true;
+        }
+      }
+    }
+
+    while (!result.empty() &&
+           (result[result.size() - 1] == '_' ||
+            result[result.size() - 1] == '.' ||
+            result[result.size() - 1] == ' '))
+    {
+      result.resize(result.size() - 1);
+    }
+
+    return result.empty() ? "Unknown" : result;
+  }
+
+
+  static std::string GetSlugDicomTagForPath(const Json::Value& tags,
+                                             const char* tagName,
+                                             const char* defaultValue)
+  {
+    if (tags.isMember(tagName))
+    {
+      return SlugifyForPath(tags[tagName].asString());
+    }
+
+    return defaultValue == NULL ? "" : defaultValue;
+  }
+
+
 
 	std::string GetStringDicomTagForPath(const Json::Value& tags, const std::string& tagName, const char* defaultValue = NULL)
 	{
@@ -237,6 +382,16 @@ namespace OrthancPlugins
 			for (std::vector<std::string>::const_iterator it = folderNames.begin(); it != folderNames.end(); ++it)
 			{
 				std::string folderName = *it;
+                        if (folderName.find("{date(StudyDate)}") != std::string::npos)
+                        {
+                                boost::replace_all(
+                                  folderName,
+                                  "{date(StudyDate)}",
+                                  GetFormattedDateDicomTagForPath(
+                                    tags,
+                                    "StudyDate",
+                                    "NO_STUDY_DATE"));
+                        }
 				
 				if (folderName.find("{split(StudyDate)}") != std::string::npos)
 				{
@@ -255,6 +410,16 @@ namespace OrthancPlugins
 				ReplaceTagKeyword(folderName, "{StudyInstanceUID}", tags, "NO_STUDY_INSTANCE_UID");
 				ReplaceTagKeyword(folderName, "{StudyDate}", tags, "NO_STUDY_DATE");
 				ReplaceTagKeyword(folderName, "{StudyID}", tags, "NO_STUDY_ID");
+                        if (folderName.find("{slug(StudyDescription)}") != std::string::npos)
+                        {
+                                boost::replace_all(
+                                  folderName,
+                                  "{slug(StudyDescription)}",
+                                  GetSlugDicomTagForPath(
+                                    tags,
+                                    "StudyDescription",
+                                    "NO_STUDY_DESCRIPTION"));
+                        }
 				ReplaceTagKeyword(folderName, "{StudyDescription}", tags, "NO_STUDY_DESCRIPTION");
 				ReplaceTagKeyword(folderName, "{AccessionNumber}", tags, "NO_ACCESSION_NUMBER");
 				ReplaceTagKeyword(folderName, "{SeriesInstanceUID}", tags, "NO_SERIES_INSTANCE_UID");
@@ -337,3 +502,6 @@ namespace OrthancPlugins
 	}
 
 }
+
+
+
